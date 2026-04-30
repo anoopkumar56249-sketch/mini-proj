@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File Integrity Checker</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:         #0a0d13;
+    --surface:    #111620;
+    --surface2:   #191f2e;
+    --surface3:   #1f2840;
+    --border:     rgba(80,140,255,0.13);
+    --border2:    rgba(80,140,255,0.25);
+    --accent:     #3d7eff;
+    --accent2:    #00d4aa;
+    --danger:     #ff4d6a;
+    --warn:       #ffb830;
+    --ok:         #00c47a;
+    --text:       #e8edf5;
+    --text2:      #8a95a8;
+    --text3:      #525c6e;
+    --mono:       'JetBrains Mono', monospace;
+    --sans:       'Syne', sans-serif;
+    --radius:     10px;
+    --radius2:    16px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── Grid Background ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(61,126,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(61,126,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─── Layout ─── */
+  .shell { position: relative; z-index: 1; display: flex; min-height: 100vh; }
+
+  /* ─── Sidebar ─── */
+  .sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  .logo {
+    padding: 24px 20px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 12px;
+    font-size: 18px;
+  }
+  .logo h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: var(--text); }
+  .logo p { font-size: 10px; color: var(--text3); margin-top: 2px; font-family: var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+
+  .nav { padding: 12px 0; flex: 1; }
+  .nav-section { padding: 8px 20px 4px; font-size: 9px; color: var(--text3); letter-spacing: 0.15em; text-transform: uppercase; font-family: var(--mono); font-weight: 600; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 20px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text2);
+    transition: all 0.15s;
+    border-left: 2px solid transparent;
+    margin: 1px 0;
+  }
+  .nav-item:hover { color: var(--text); background: rgba(61,126,255,0.06); }
+  .nav-item.active { color: var(--accent); background: rgba(61,126,255,0.1); border-left-color: var(--accent); font-weight: 600; }
+  .nav-item .nav-icon { width: 16px; text-align: center; font-size: 14px; flex-shrink: 0; }
+
+  .sidebar-footer {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text3);
+  }
+  .status-dot {
+    display: inline-block; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--ok);
+    margin-right: 6px;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ─── Main ─── */
+  .main { flex: 1; padding: 32px 36px; min-width: 0; }
+  .page { display: none; animation: fadeIn 0.2s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+  /* ─── Page Header ─── */
+  .page-header { margin-bottom: 28px; }
+  .page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  .page-sub { font-size: 13px; color: var(--text2); margin-top: 4px; font-family: var(--mono); }
+
+  /* ─── Cards ─── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius2);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 14px;
+    font-family: var(--mono);
+  }
+
+  /* ─── Stat Grid ─── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .stat-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; font-family: var(--mono); }
+  .stat-val { font-size: 26px; font-weight: 800; margin-top: 4px; font-family: var(--mono); }
+  .stat-val.ok { color: var(--ok); }
+  .stat-val.danger { color: var(--danger); }
+  .stat-val.warn { color: var(--warn); }
+  .stat-val.info { color: var(--accent); }
+
+  /* ─── Form elements ─── */
+  .form-group { margin-bottom: 14px; }
+  .form-label { font-size: 11px; color: var(--text2); font-family: var(--mono); margin-bottom: 6px; display: block; letter-spacing: 0.05em; }
+  .form-input, .form-select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--mono);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-select option { background: var(--surface2); }
+
+  /* ─── Buttons ─── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 18px;
+    border-radius: var(--radius);
+    font-size: 12px; font-weight: 700;
+    font-family: var(--mono);
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: none;
+    text-transform: uppercase;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #5591ff; transform: translateY(-1px); }
+  .btn-danger  { background: var(--danger); color: #fff; }
+  .btn-danger:hover  { background: #ff6b83; transform: translateY(-1px); }
+  .btn-success { background: var(--ok); color: #001a10; }
+  .btn-success:hover { background: #00e08a; }
+  .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border2); }
+  .btn-ghost:hover { color: var(--text); background: var(--surface2); }
+  .btn:active { transform: scale(0.97) !important; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+  /* ─── File drop zone ─── */
+  .drop-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: var(--radius2);
+    padding: 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface2);
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: rgba(61,126,255,0.07); }
+  .drop-zone .dz-icon { font-size: 32px; margin-bottom: 12px; }
+  .drop-zone p { color: var(--text2); font-size: 13px; }
+  .drop-zone span { color: var(--accent); }
+  input[type=file] { display: none; }
+
+  /* ─── Hash display ─── */
+  .hash-grid { display: grid; gap: 8px; }
+  .hash-row {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+  .hash-algo {
+    width: 52px; flex-shrink: 0;
+    font-size: 10px; font-weight: 700;
+    color: var(--accent);
+    font-family: var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .hash-val {
+    flex: 1; font-family: var(--mono); font-size: 11px;
+    color: var(--text2); word-break: break-all;
+  }
+  .copy-btn {
+    background: none; border: none; cursor: pointer;
+    color: var(--text3); font-size: 14px; padding: 2px 4px;
+    transition: color 0.15s;
+  }
+  .copy-btn:hover { color: var(--accent); }
+
+  /* ─── Alert log ─── */
+  .alert-log { display: grid; gap: 6px; max-height: 420px; overflow-y: auto; }
+  .alert-entry {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+  .alert-entry.CRITICAL { border-left-color: var(--danger); }
+  .alert-entry.HIGH     { border-left-color: var(--warn); }
+  .alert-entry.MEDIUM   { border-left-color: #ff9f3f; }
+  .alert-entry.INFO     { border-left-color: var(--accent); }
+  .alert-time { font-family: var(--mono); color: var(--text3); font-size: 10px; flex-shrink: 0; margin-top: 1px; }
+  .alert-event { font-weight: 700; font-family: var(--mono); letter-spacing: 0.05em; font-size: 11px; }
+  .alert-event.CRITICAL { color: var(--danger); }
+  .alert-event.HIGH     { color: var(--warn); }
+  .alert-event.MEDIUM   { color: #ff9f3f; }
+  .alert-event.INFO     { color: var(--accent); }
+  .alert-path { color: var(--text2); word-break: break-all; margin-top: 2px; font-family: var(--mono); font-size: 11px; }
+
+  /* ─── Result items ─── */
+  .result-list { display: grid; gap: 6px; }
+  .result-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+  .result-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .result-path { font-family: var(--mono); color: var(--text2); word-break: break-all; flex: 1; }
+  .result-detail { font-size: 11px; color: var(--text3); margin-top: 3px; font-family: var(--mono); }
+
+  /* ─── Badge ─── */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-family: var(--mono);
+  }
+  .badge-ok      { background: rgba(0,196,122,0.15); color: var(--ok); }
+  .badge-danger  { background: rgba(255,77,106,0.15); color: var(--danger); }
+  .badge-warn    { background: rgba(255,184,48,0.15); color: var(--warn); }
+  .badge-info    { background: rgba(61,126,255,0.15); color: var(--accent); }
+
+  /* ─── Compare ─── */
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media(max-width: 640px) { .compare-grid { grid-template-columns: 1fr; } }
+
+  /* ─── Verdict banner ─── */
+  .verdict {
+    border-radius: var(--radius);
+    padding: 14px 20px;
+    text-align: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin: 16px 0;
+  }
+  .verdict.match   { background: rgba(0,196,122,0.12); color: var(--ok); border: 1px solid rgba(0,196,122,0.3); }
+  .verdict.nomatch { background: rgba(255,77,106,0.12); color: var(--danger); border: 1px solid rgba(255,77,106,0.3); }
+
+  /* ─── Toast ─── */
+  #toast {
+    position: fixed; bottom: 28px; right: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 12px 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    z-index: 9999;
+    transform: translateY(20px);
+    opacity: 0;
+    transition: all 0.25s;
+    pointer-events: none;
+  }
+  #toast.show { transform: none; opacity: 1; }
+
+  /* ─── Loader ─── */
+  .loader { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── Monitor indicator ─── */
+  .monitor-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-family: var(--mono);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .monitor-pill.on  { background: rgba(0,196,122,0.15); color: var(--ok); }
+  .monitor-pill.off { background: rgba(255,255,255,0.05); color: var(--text3); }
+  .monitor-pill .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .monitor-pill.on .dot  { background: var(--ok); animation: pulse 1.5s infinite; }
+  .monitor-pill.off .dot { background: var(--text3); }
+
+  /* ─── Scrollbar ─── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 2px; }
+
+  /* ─── Tabs ─── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab-btn {
+    padding: 8px 16px;
+    font-size: 12px; font-family: var(--mono);
+    color: var(--text3);
+    background: none; border: none;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: all 0.15s;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .tab-btn:hover { color: var(--text2); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* ─── Progress bar ─── */
+  .progress-bar { height: 4px; background: var(--surface3); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 2px; transition: width 0.4s; }
+
+  /* ─── Empty state ─── */
+  .empty { text-align: center; padding: 40px 20px; color: var(--text3); font-family: var(--mono); font-size: 12px; }
+  .empty .e-icon { font-size: 28px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ─── Sidebar ─── -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon">🛡</div>
+      <h1>INTEGRITY</h1>
+      <p>Security Monitor</p>
+    </div>
+    <nav class="nav">
+      <div class="nav-section">Analysis</div>
+      <div class="nav-item active" data-page="hash" onclick="nav(this)">
+        <span class="nav-icon">#</span> Hash File
+      </div>
+      <div class="nav-item" data-page="compare" onclick="nav(this)">
+        <span class="nav-icon">≠</span> Compare Files
+      </div>
+      <div class="nav-section">Baseline</div>
+      <div class="nav-item" data-page="baseline" onclick="nav(this)">
+        <span class="nav-icon">⊞</span> Create Baseline
+      </div>
+      <div class="nav-item" data-page="scan" onclick="nav(this)">
+        <span class="nav-icon">⟳</span> Run Scan
+      </div>
+      <div class="nav-section">Monitoring</div>
+      <div class="nav-item" data-page="monitor" onclick="nav(this)">
+        <span class="nav-icon">◉</span> Live Monitor
+      </div>
+      <div class="nav-item" data-page="alerts" onclick="nav(this)">
+        <span class="nav-icon">⚡</span> Alerts <span id="alert-badge" style="display:none;background:var(--danger);color:#fff;font-size:9px;padding:1px 6px;border-radius:99px;margin-left:4px;font-family:var(--mono)"></span>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>API CONNECTED<br>
+      <span style="margin-left:12px;color:var(--text3)">PY 3.12 · FLASK</span>
+    </div>
+  </aside>
+
+  <!-- ─── Main ─── -->
+  <main class="main">
+
+    <!-- ── Hash Page ── -->
+    <div class="page active" id="page-hash">
+      <div class="page-header">
+        <div class="page-title">Hash File</div>
+        <div class="page-sub">COMPUTE CRYPTOGRAPHIC CHECKSUMS</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Upload & Analyze</div>
+        <div class="drop-zone" id="hash-dz" onclick="document.getElementById('hash-file').click()">
+          <div class="dz-icon">📁</div>
+          <p>Drop file here or <span>click to browse</span></p>
+          <p style="font-size:11px;margin-top:6px;color:var(--text3);font-family:var(--mono)">Any file type supported</p>
+        </div>
+        <input type="file" id="hash-file" onchange="hashFile(this)">
+      </div>
+
+      <div id="hash-result" style="display:none">
+        <div class="card">
+          <div class="card-title">File Info</div>
+          <div class="stat-grid" id="hash-meta"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Cryptographic Hashes</div>
+          <div class="hash-grid" id="hash-vals"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Compare Page ── -->
+    <div class="page" id="page-compare">
+      <div class="page-header">
+        <div class="page-title">Compare Files</div>
+        <div class="page-sub">VERIFY TWO FILES ARE IDENTICAL</div>
+      </div>
+
+      <div class="compare-grid">
+        <div class="card">
+          <div class="card-title">File 1</div>
+          <div class="drop-zone" onclick="document.getElementById('cmp-f1').click()">
+            <div class="dz-icon">📄</div>
+            <p id="cmp-f1-name">No file selected</p>
+          </div>
+          <input type="file" id="cmp-f1" onchange="cmpSelect(1,this)">
+        </div>
+        <div class="card">
+          <div class="card-title">File 2</div>
+          <div class="drop-zone" onclick="document.getElementById('cmp-f2').click()">
+            <div class="dz-icon">📄</div>
+            <p id="cmp-f2-name">No file selected</p>
+          </div>
+          <input type="file" id="cmp-f2" onchange="cmpSelect(2,this)">
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="cmp-btn" onclick="compareFiles()" disabled>
+        <span class="loader" id="cmp-loader" style="display:none"></span>
+        Compare Files
+      </button>
+
+      <div id="cmp-result" style="display:none;margin-top:16px">
+        <div class="verdict" id="cmp-verdict"></div>
+        <div class="compare-grid" id="cmp-hashes"></div>
+      </div>
+    </div>
+
+    <!-- ── Baseline Page ── -->
+    <div class="page" id="page-baseline">
+      <div class="page-header">
+        <div class="page-title">Create Baseline</div>
+        <div class="page-sub">SNAPSHOT DIRECTORY HASHES FOR FUTURE COMPARISON</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Directory Path</div>
+        <div class="form-group">
+          <label class="form-label">Absolute directory path to scan</label>
+          <input class="form-input" id="bl-dir" type="text" placeholder="/home/user/documents" value="/tmp">
+        </div>
+        <button class="btn btn-primary" id="bl-btn" onclick="createBaseline()">
+          <span class="loader" id="bl-loader" style="display:none"></span>
+          Create Baseline
+        </button>
+      </div>
+
+      <div id="bl-result" style="display:none">
+        <div class="stat-grid" id="bl-stats"></div>
+        <div class="card">
+          <div class="card-title">Indexed Files</div>
+          <div id="bl-files" class="result-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Scan Page ── -->
+    <div class="page" id="page-scan">
+      <div class="page-header">
+        <div class="page-title">Run Integrity Scan</div>
+        <div class="page-sub">COMPARE CURRENT STATE AGAINST BASELINE</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Scan Configuration</div>
+        <div class="form-group">
+          <label class="form-label">Directory (optional — scans baseline paths if empty)</label>
+          <input class="form-input" id="scan-dir" type="text" placeholder="/tmp">
+        </div>
+        <button class="btn btn-primary" id="scan-btn" onclick="runScan()">
+          <span class="loader" id="scan-loader" style="display:none"></span>
+          Run Scan
+        </button>
+      </div>
+
+      <div id="scan-result" style="display:none">
+        <div class="stat-grid" id="scan-stats"></div>
+
+        <div class="tabs">
+          <button class="tab-btn active" onclick="scanTab(this,'modified')">Modified</button>
+          <button class="tab-btn" onclick="scanTab(this,'deleted')">Deleted</button>
+          <button class="tab-btn" onclick="scanTab(this,'new')">New Files</button>
+          <button class="tab-btn" onclick="scanTab(this,'unchanged')">OK</button>
+        </div>
+        <div class="tab-pane active" id="scan-modified"></div>
+        <div class="tab-pane" id="scan-deleted"></div>
+        <div class="tab-pane" id="scan-new"></div>
+        <div class="tab-pane" id="scan-unchanged"></div>
+      </div>
+    </div>
+
+    <!-- ── Monitor Page ── -->
+    <div class="page" id="page-monitor">
+      <div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div class="page-title">Live Monitor</div>
+          <div class="page-sub">REAL-TIME FILE SYSTEM WATCHDOG</div>
+        </div>
+        <div id="monitor-pill" class="monitor-pill off"><span class="dot"></span>INACTIVE</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Configuration</div>
+        <div class="form-group">
+          <label class="form-label">Directory to watch (recursive)</label>
+          <input class="form-input" id="mon-dir" type="text" placeholder="/tmp">
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-success" id="mon-start" onclick="startMonitor()">
+            <span class="loader" id="mon-loader" style="display:none"></span>
+            ▶ Start Monitoring
+          </button>
+          <button class="btn btn-danger" id="mon-stop" onclick="stopMonitor()" disabled>
+            ■ Stop Monitoring
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Live Event Feed</div>
+        <div id="live-alerts" class="alert-log">
+          <div class="empty"><div class="e-icon">📡</div>Waiting for events...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Alerts Page ── -->
+    <div class="page" id="page-alerts">
+      <div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div class="page-title">Alert Log</div>
+          <div class="page-sub">ALL DETECTED EVENTS</div>
+        </div>
+        <button class="btn btn-ghost" onclick="loadAlerts()">↻ Refresh</button>
+      </div>
+
+      <div class="stat-grid" id="alert-stats"></div>
+
+      <div class="card">
+        <div class="card-title">Events</div>
+        <div id="alerts-list" class="alert-log">
+          <div class="empty"><div class="e-icon">✓</div>No alerts recorded</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+const API = 'http://localhost:5050/api';
+let monitorInterval = null;
+let cmpFiles = { 1: null, 2: null };
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function nav(el) {
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('page-' + el.dataset.page).classList.add('active');
+  if (el.dataset.page === 'alerts') loadAlerts();
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, dur=2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), dur);
+}
+
+// ─── Drag & Drop ─────────────────────────────────────────────────────────────
+['dragover','dragenter'].forEach(e => {
+  document.getElementById('hash-dz').addEventListener(e, ev => { ev.preventDefault(); ev.currentTarget.classList.add('dragover'); });
+});
+['dragleave','drop'].forEach(e => {
+  document.getElementById('hash-dz').addEventListener(e, ev => { ev.preventDefault(); ev.currentTarget.classList.remove('dragover'); });
+});
+document.getElementById('hash-dz').addEventListener('drop', ev => {
+  const f = ev.dataTransfer.files[0];
+  if (f) { document.getElementById('hash-file').files = ev.dataTransfer.files; hashFile(document.getElementById('hash-file')); }
+});
+
+// ─── Hash File ────────────────────────────────────────────────────────────────
+async function hashFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('hash-result').style.display = 'none';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  toast('Computing hashes…');
+
+  try {
+    const r = await fetch(API+'/hash', { method:'POST', body:fd });
+    const d = await r.json();
+    if (d.error) { toast('Error: '+d.error); return; }
+
+    const sizeKB = (d.hashes.size/1024).toFixed(2);
+    document.getElementById('hash-meta').innerHTML = `
+      <div class="stat-card"><div class="stat-label">Filename</div><div style="font-family:var(--mono);font-size:13px;margin-top:4px;word-break:break-all">${d.filename}</div></div>
+      <div class="stat-card"><div class="stat-label">Size</div><div class="stat-val info">${sizeKB} KB</div></div>
+      <div class="stat-card"><div class="stat-label">Last Modified</div><div style="font-family:var(--mono);font-size:11px;margin-top:6px;color:var(--text2)">${d.metadata.modified||'—'}</div></div>
+      <div class="stat-card"><div class="stat-label">Analyzed</div><div style="font-family:var(--mono);font-size:11px;margin-top:6px;color:var(--text2)">${new Date(d.timestamp).toLocaleTimeString()}</div></div>
+    `;
+
+    const algos = ['md5','sha1','sha256','sha512'];
+    document.getElementById('hash-vals').innerHTML = algos.map(a => `
+      <div class="hash-row">
+        <span class="hash-algo">${a}</span>
+        <span class="hash-val" id="hv-${a}">${d.hashes[a]||'—'}</span>
+        <button class="copy-btn" title="Copy" onclick="copyHash('${a}')">⎘</button>
+      </div>`).join('');
+
+    document.getElementById('hash-result').style.display = 'block';
+    toast('✓ Hashes computed');
+  } catch(e) { toast('Could not reach backend'); }
+}
+
+function copyHash(algo) {
+  const v = document.getElementById('hv-'+algo).textContent;
+  navigator.clipboard.writeText(v).then(() => toast('Copied '+algo.toUpperCase()+' hash'));
+}
+
+// ─── Compare ──────────────────────────────────────────────────────────────────
+function cmpSelect(n, input) {
+  cmpFiles[n] = input.files[0];
+  document.getElementById('cmp-f'+n+'-name').textContent = input.files[0]?.name || 'No file selected';
+  document.getElementById('cmp-btn').disabled = !(cmpFiles[1] && cmpFiles[2]);
+  document.getElementById('cmp-result').style.display = 'none';
+}
+
+async function compareFiles() {
+  const btn = document.getElementById('cmp-btn');
+  const loader = document.getElementById('cmp-loader');
+  btn.disabled = true; loader.style.display='inline-block';
+
+  const fd = new FormData();
+  fd.append('file1', cmpFiles[1]);
+  fd.append('file2', cmpFiles[2]);
+
+  try {
+    const r = await fetch(API+'/compare', { method:'POST', body:fd });
+    const d = await r.json();
+
+    const v = document.getElementById('cmp-verdict');
+    v.textContent = d.match ? '✓ Files are IDENTICAL — hashes match' : '✗ Files are DIFFERENT — hashes do not match';
+    v.className = 'verdict ' + (d.match ? 'match' : 'nomatch');
+
+    const renderHashes = (info) => {
+      const algos = ['md5','sha1','sha256','sha512'];
+      return algos.map(a => `<div class="hash-row"><span class="hash-algo">${a}</span><span class="hash-val" style="font-size:10px">${info.hashes[a]||'—'}</span></div>`).join('');
+    };
+    document.getElementById('cmp-hashes').innerHTML = `
+      <div class="card"><div class="card-title">${d.file1.name}</div>${renderHashes(d.file1)}</div>
+      <div class="card"><div class="card-title">${d.file2.name}</div>${renderHashes(d.file2)}</div>
+    `;
+    document.getElementById('cmp-result').style.display='block';
+  } catch(e) { toast('Could not reach backend'); }
+  finally { btn.disabled=false; loader.style.display='none'; }
+}
+
+// ─── Baseline ─────────────────────────────────────────────────────────────────
+async function createBaseline() {
+  const dir = document.getElementById('bl-dir').value.trim();
+  if (!dir) { toast('Enter a directory path'); return; }
+  const btn=document.getElementById('bl-btn'), ld=document.getElementById('bl-loader');
+  btn.disabled=true; ld.style.display='inline-block';
+  toast('Scanning directory…');
+
+  try {
+    const r = await fetch(API+'/baseline/create', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({directory: dir})
+    });
+    const d = await r.json();
+    if (d.error) { toast('Error: '+d.error); return; }
+
+    document.getElementById('bl-stats').innerHTML = `
+      <div class="stat-card"><div class="stat-label">Files Indexed</div><div class="stat-val info">${d.scanned}</div></div>
+      <div class="stat-card"><div class="stat-label">Errors</div><div class="stat-val ${d.errors>0?'danger':'ok'}">${d.errors}</div></div>
+      <div class="stat-card"><div class="stat-label">Directory</div><div style="font-family:var(--mono);font-size:11px;margin-top:6px;color:var(--text2)">${d.directory}</div></div>
+      <div class="stat-card"><div class="stat-label">Created At</div><div style="font-family:var(--mono);font-size:11px;margin-top:6px;color:var(--text2)">${new Date(d.timestamp).toLocaleTimeString()}</div></div>
+    `;
+
+    // Fetch file list
+    const lr = await fetch(API+'/baseline/list');
+    const ld2 = await lr.json();
+    const files = ld2.files.slice(0,50);
+    document.getElementById('bl-files').innerHTML = files.length
+      ? files.map(f=>`<div class="result-item"><span class="result-icon" style="color:var(--ok)">✓</span><span class="result-path">${f}</span></div>`).join('')
+        + (ld2.total>50 ? `<div class="empty">...and ${ld2.total-50} more</div>` : '')
+      : '<div class="empty"><div class="e-icon">ℹ</div>No files found</div>';
+
+    document.getElementById('bl-result').style.display='block';
+    toast('✓ Baseline created — '+d.scanned+' files');
+  } catch(e) { toast('Could not reach backend'); }
+  finally { btn.disabled=false; ld.style.display='none'; }
+}
+
+// ─── Scan ─────────────────────────────────────────────────────────────────────
+async function runScan() {
+  const dir = document.getElementById('scan-dir').value.trim();
+  const btn=document.getElementById('scan-btn'), ld=document.getElementById('scan-loader');
+  btn.disabled=true; ld.style.display='inline-block';
+  toast('Scanning…');
+
+  try {
+    const r = await fetch(API+'/scan', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({directory: dir})
+    });
+    const d = await r.json();
+    if (d.error) { toast('Error: '+d.error); return; }
+
+    const s = d.summary;
+    const iok = s.integrity;
+    document.getElementById('scan-stats').innerHTML = `
+      <div class="stat-card"><div class="stat-label">Status</div><div class="stat-val ${iok?'ok':'danger'}">${iok?'CLEAN':'ALERT'}</div></div>
+      <div class="stat-card"><div class="stat-label">Modified</div><div class="stat-val ${s.modified_count>0?'danger':'ok'}">${s.modified_count}</div></div>
+      <div class="stat-card"><div class="stat-label">Deleted</div><div class="stat-val ${s.deleted_count>0?'danger':'ok'}">${s.deleted_count}</div></div>
+      <div class="stat-card"><div class="stat-label">New Files</div><div class="stat-val ${s.new_count>0?'warn':'ok'}">${s.new_count}</div></div>
+      <div class="stat-card"><div class="stat-label">Unchanged</div><div class="stat-val ok">${s.unchanged_count}</div></div>
+      <div class="stat-card"><div class="stat-label">Errors</div><div class="stat-val ${s.error_count>0?'warn':'ok'}">${s.error_count}</div></div>
+    `;
+
+    // Modified
+    document.getElementById('scan-modified').innerHTML = d.results.modified.length
+      ? d.results.modified.map(f=>`
+        <div class="result-item">
+          <span class="result-icon">⚠</span>
+          <div style="flex:1">
+            <div class="result-path">${f.path}</div>
+            <div class="result-detail">OLD: ${f.old_hash?.slice(0,24)}…</div>
+            <div class="result-detail" style="color:var(--danger)">NEW: ${f.new_hash?.slice(0,24)}…</div>
+          </div>
+        </div>`).join('')
+      : '<div class="empty"><div class="e-icon">✓</div>No modifications detected</div>';
+
+    // Deleted
+    document.getElementById('scan-deleted').innerHTML = d.results.deleted.length
+      ? d.results.deleted.map(f=>`<div class="result-item"><span class="result-icon" style="color:var(--danger)">✕</span><span class="result-path">${f.path}</span></div>`).join('')
+      : '<div class="empty"><div class="e-icon">✓</div>No files deleted</div>';
+
+    // New
+    document.getElementById('scan-new').innerHTML = d.results.new.length
+      ? d.results.new.map(f=>`<div class="result-item"><span class="result-icon" style="color:var(--accent)">+</span><div><div class="result-path">${f.path}</div><div class="result-detail">${(f.size/1024).toFixed(1)} KB</div></div></div>`).join('')
+      : '<div class="empty"><div class="e-icon">✓</div>No new files found</div>';
+
+    // Unchanged
+    const unchanged = d.results.unchanged.slice(0,30);
+    document.getElementById('scan-unchanged').innerHTML = unchanged.length
+      ? unchanged.map(f=>`<div class="result-item"><span class="result-icon" style="color:var(--ok)">✓</span><span class="result-path">${f}</span></div>`).join('')
+        + (d.results.unchanged.length>30 ? `<div class="empty">...and ${d.results.unchanged.length-30} more</div>` : '')
+      : '<div class="empty">No unchanged files</div>';
+
+    document.getElementById('scan-result').style.display='block';
+    toast(iok ? '✓ Integrity verified' : '⚠ Anomalies detected');
+  } catch(e) { toast('Could not reach backend'); }
+  finally { btn.disabled=false; ld.style.display='none'; }
+}
+
+function scanTab(el, tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('scan-'+tab).classList.add('active');
+}
+
+// ─── Monitor ─────────────────────────────────────────────────────────────────
+async function startMonitor() {
+  const dir = document.getElementById('mon-dir').value.trim();
+  if (!dir) { toast('Enter a directory to monitor'); return; }
+  const btn=document.getElementById('mon-start'), ld=document.getElementById('mon-loader');
+  btn.disabled=true; ld.style.display='inline-block';
+
+  try {
+    const r = await fetch(API+'/monitor/start', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({directory: dir})
+    });
+    const d = await r.json();
+    if (d.error) { toast('Error: '+d.error); btn.disabled=false; ld.style.display='none'; return; }
+    document.getElementById('mon-stop').disabled = false;
+    setPill(true);
+    monitorInterval = setInterval(pollAlerts, 2000);
+    toast('▶ Monitoring started');
+  } catch(e) { toast('Could not reach backend'); btn.disabled=false; ld.style.display='none'; }
+  finally { ld.style.display='none'; }
+}
+
+async function stopMonitor() {
+  try {
+    await fetch(API+'/monitor/stop', { method:'POST' });
+    clearInterval(monitorInterval);
+    monitorInterval = null;
+    document.getElementById('mon-start').disabled = false;
+    document.getElementById('mon-stop').disabled = true;
+    setPill(false);
+    toast('■ Monitoring stopped');
+  } catch(e) { toast('Could not reach backend'); }
+}
+
+function setPill(on) {
+  const p = document.getElementById('monitor-pill');
+  p.className = 'monitor-pill ' + (on?'on':'off');
+  p.innerHTML = `<span class="dot"></span>${on?'ACTIVE':'INACTIVE'}`;
+}
+
+let lastAlertCount = 0;
+async function pollAlerts() {
+  try {
+    const r = await fetch(API+'/monitor/alerts?limit=50');
+    const d = await r.json();
+    renderLiveAlerts(d.alerts);
+    if (d.total > lastAlertCount) {
+      lastAlertCount = d.total;
+      updateAlertBadge(d.total);
+    }
+  } catch(e) {}
+}
+
+function renderLiveAlerts(alerts) {
+  const el = document.getElementById('live-alerts');
+  if (!alerts.length) { el.innerHTML = '<div class="empty"><div class="e-icon">📡</div>Waiting for events...</div>'; return; }
+  el.innerHTML = [...alerts].reverse().map(a => `
+    <div class="alert-entry ${a.severity}">
+      <span class="alert-time">${new Date(a.timestamp).toLocaleTimeString()}</span>
+      <div>
+        <div class="alert-event ${a.severity}">${a.event}</div>
+        <div class="alert-path">${a.path}</div>
+        ${a.old_hash ? `<div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:3px">WAS: ${a.old_hash.slice(0,20)}…  NOW: ${a.new_hash.slice(0,20)}…</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function updateAlertBadge(n) {
+  const b = document.getElementById('alert-badge');
+  b.style.display = n ? 'inline' : 'none';
+  b.textContent = n;
+}
+
+// ─── Alerts Page ─────────────────────────────────────────────────────────────
+async function loadAlerts() {
+  try {
+    const r = await fetch(API+'/monitor/alerts?limit=200');
+    const d = await r.json();
+    const alerts = d.alerts;
+
+    const counts = {CRITICAL:0, HIGH:0, MEDIUM:0, INFO:0};
+    alerts.forEach(a => { if (counts[a.severity]!==undefined) counts[a.severity]++; });
+
+    document.getElementById('alert-stats').innerHTML = `
+      <div class="stat-card"><div class="stat-label">Total</div><div class="stat-val info">${d.total}</div></div>
+      <div class="stat-card"><div class="stat-label">Critical</div><div class="stat-val danger">${counts.CRITICAL}</div></div>
+      <div class="stat-card"><div class="stat-label">High</div><div class="stat-val warn">${counts.HIGH}</div></div>
+      <div class="stat-card"><div class="stat-label">Info</div><div class="stat-val ok">${counts.INFO}</div></div>
+    `;
+
+    const el = document.getElementById('alerts-list');
+    el.innerHTML = alerts.length
+      ? [...alerts].reverse().map(a => `
+        <div class="alert-entry ${a.severity}">
+          <span class="alert-time">${new Date(a.timestamp).toLocaleTimeString()}</span>
+          <div>
+            <span class="alert-event ${a.severity}">${a.event}</span>
+            <span class="badge badge-${a.severity==='CRITICAL'?'danger':a.severity==='HIGH'?'warn':a.severity==='INFO'?'info':'warn'}" style="margin-left:8px">${a.severity}</span>
+            <div class="alert-path">${a.path}</div>
+          </div>
+        </div>`).join('')
+      : '<div class="empty"><div class="e-icon">✓</div>No alerts recorded</div>';
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
